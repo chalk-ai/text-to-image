@@ -55,7 +55,7 @@ To use different base weights, change `MODEL` in `deploy.py` to another Hugging 
 
 ## As a Chalk function instead
 
-This demo is a scaling group with an HTTP API. You can also run the same model as a [Chalk function](https://docs.chalk.ai/docs/compute/functions), which you call from Python (or Chalk SQL) instead of over HTTP. Functions add retries, rate and concurrency limits, and queue-based autoscaling.
+This demo is a scaling group with an HTTP API. You can also run the same model as a [Chalk function](https://docs.chalk.ai/docs/compute/functions), which you call from Python (or Chalk SQL) instead of over HTTP. Functions add retries, rate and concurrency limits, and queue-based autoscaling. They also support startup snapshots: a new replica starts from a saved copy of a warm one, with the model already in GPU memory, instead of downloading and loading it again.
 
 ```python
 import io
@@ -69,7 +69,17 @@ image = (
     .env({"HF_HOME": "/tmp/hf"})
 )
 
+# Load the model when the container starts, so the startup snapshot includes it.
 pipe = None
+try:
+    import torch
+
+    if torch.cuda.is_available():
+        from diffusers import QwenImage21Pipeline
+
+        pipe = QwenImage21Pipeline.from_pretrained("Qwen/Qwen-Image-2.1", torch_dtype=torch.bfloat16).to("cuda")
+except ImportError:
+    pass
 
 
 @chalkcompute.function(
@@ -81,16 +91,12 @@ pipe = None
     memory="96Gi",
     min_replicas=0,
     max_replicas=1,
+    target_queue_depth=1,
+    enable_snapshots=True,
     call_timeout=600,
 )
 def photoreal(photo: bytes, prompt: str) -> bytes:
-    global pipe
-    import torch
-    from diffusers import QwenImage21Pipeline
     from PIL import Image as PILImage
-
-    if pipe is None:
-        pipe = QwenImage21Pipeline.from_pretrained("Qwen/Qwen-Image-2.1", torch_dtype=torch.bfloat16).to("cuda")
 
     out = pipe(prompt=prompt, image=[PILImage.open(io.BytesIO(photo)).convert("RGB")]).images[0]
     buf = io.BytesIO()
@@ -99,13 +105,17 @@ def photoreal(photo: bytes, prompt: str) -> bytes:
 
 
 if __name__ == "__main__":
-    png = photoreal.remote(open("me.jpg", "rb").read(), "Turn this into a realistic photograph of the same person.")
+    prompt = (
+        "Turn this into a realistic photograph of the same person. Keep their face and identity. "
+        "Natural skin texture, soft natural lighting, shot on a 35mm camera, sharp detail."
+    )
+    png = photoreal.defer(open("me.jpg", "rb").read(), prompt).get(timeout=1200)
     open("out.png", "wb").write(png)
 ```
 
-Running the script deploys the function and calls it. To call it later without redeploying, use `chalkcompute.RemoteFunction.from_name("photoreal")`.
+Running the script deploys the function and calls it. Call it with `.defer(...).get()`, which goes through the function's queue and wakes it from zero. A plain `.remote()` call fails while it's scaled to zero. To call it later without redeploying, use `chalkcompute.RemoteFunction.from_name("photoreal")`.
 
-Functions also accept `enable_snapshots=True`, which starts new replicas from a warm memory snapshot instead of loading the model from scratch.
+From zero, a call takes about 2 minutes with snapshots and about 4 minutes without. Once it's warm, a call takes about 50 seconds.
 
 ## Clean up
 
