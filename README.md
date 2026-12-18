@@ -11,6 +11,8 @@ finished image in four denoising steps instead of the usual 30 to 50.
 prompt ──POST /generate──▶ GPU replica: prompt filter → SDXL-Lightning (4 steps) → safety check ──▶ WebP
 ```
 
+For a Qwen-Image 2.1 version that turns photos into photorealistic images, see [`qwen-image/`](qwen-image/).
+
 ## Files
 
 | File | Role |
