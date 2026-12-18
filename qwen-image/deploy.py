@@ -7,7 +7,15 @@
 import os
 from pathlib import Path
 
-from chalkcompute import ComputeClass, ExecutionBackend, Image, ReadinessProbe, ScalingGroup, Volume
+from chalkcompute import (
+    ComputeClass,
+    ExecutionBackend,
+    Image,
+    ReadinessProbe,
+    ScaleFromZeroRequestPolicy,
+    ScalingGroup,
+    Volume,
+)
 
 HERE = Path(__file__).parent
 GPU = os.environ.get("GPU", "nvidia-h100-80gb")
@@ -50,8 +58,11 @@ sg = ScalingGroup(
     entrypoint=["python", "/app/server.py"],
     port=8080,
     readiness_probe=ReadinessProbe.http("/health", period_seconds=10),
-    min_replicas=1,
+    # Scale to zero when idle. A request that arrives while it's at zero waits for a replica to start.
+    min_replicas=0,
     max_replicas=1,
+    shutdown_delay_seconds=300,
+    scale_from_zero_request_policy=ScaleFromZeroRequestPolicy.HOLD,
 )
 sg.deploy(build_timeout=2400.0, ready_timeout=2400.0)
 print("url:", sg.web_url)
