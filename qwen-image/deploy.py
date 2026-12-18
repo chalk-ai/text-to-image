@@ -27,7 +27,8 @@ image = (
             "uvicorn[standard]==0.54.0",
         ]
     )
-    .env({"HF_HOME": "/models", "HF_XET_HIGH_PERFORMANCE": "1"})
+    # Serverless replicas have a small disk; /tmp is in memory, so the weights go there.
+    .env({"HF_HOME": "/tmp/hf", "HF_XET_HIGH_PERFORMANCE": "1"})
     .add_local_file(str(HERE / "server.py"), "/app/server.py", strategy="copy")
     .workdir("/app")
 )
