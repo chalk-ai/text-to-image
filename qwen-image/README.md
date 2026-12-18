@@ -25,7 +25,14 @@ curl -X POST https://<url>/generate \
 
 Send up to 4 photos (`-F image=@a.jpg -F image=@b.jpg`) and change the look with `-F prompt="..."`. Optional: `-F steps=40`, `-F seed=42`.
 
-The URL is public. Add `authenticated=True` to the `ScalingGroup` in `deploy.py` before you share it.
+To make the URL private, add `authenticated=True` to the `ScalingGroup` in `deploy.py`. Then send a Chalk token with each request:
+
+```bash
+curl -X POST https://<url>/generate \
+  -H "Authorization: Bearer $(chalk token get)" \
+  -F image=@me.jpg \
+  -o out.png
+```
 
 ## Use your own weights
 
